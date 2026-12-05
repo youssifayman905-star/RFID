@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RFID Access & Attendance Monitor</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            canvas: '#0B1120',
+            surface: '#111827',
+            card: '#1E293B',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0B1120; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Mobile App Frame Preview Mode */
+    .phone-frame {
+      width: 400px;
+      max-width: 100%;
+      height: 820px;
+      border: 12px solid #1E293B;
+      border-radius: 44px;
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.75), 0 0 0 2px #334155;
+      overflow-y: auto;
+      overflow-x: hidden;
+      background-color: #0B1120;
+    }
+
+    .emerald-glow {
+      box-shadow: 0 0 20px rgba(16, 185, 129, 0.18);
+    }
+  </style>
+</head>
+<body class="bg-[#0B1120] text-slate-100 min-h-screen font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- ================= TOP NAVIGATION BAR ================= -->
+  <header class="sticky top-0 z-40 bg-[#111827]/90 backdrop-blur-md border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      
+      <!-- Brand Identity & Live Connection Pill -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center text-slate-950 shadow-lg shadow-cyan-500/20 shrink-0">
+          <i data-lucide="scan-line" class="w-5 h-5 stroke-[2.5]"></i>
+        </div>
+        <div class="truncate">
+          <div class="flex items-center gap-2.5">
+            <h1 class="font-bold text-base sm:text-lg tracking-tight text-white truncate">RFID Access & Attendance</h1>
+            <span id="connection-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20 shrink-0">
+              <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+              Connecting
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 font-mono truncate">
+            DB: rfid-891ca • Synced: <span id="last-sync-time" class="text-slate-300">--:--:--</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Action Toolbar -->
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Sound Chime Toggle -->
+        <button id="btn-sound" onclick="toggleSound()" class="p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-cyan-400 border border-slate-700/70 transition" title="Toggle Scan Audio Chime">
+          <i id="icon-sound" data-lucide="volume-2" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Desktop / Mobile Preview Switcher (Hidden on actual mobile screens) -->
+        <div class="hidden md:flex items-center p-1 bg-slate-800/90 border border-slate-700/70 rounded-xl text-xs font-medium">
+          <button id="btn-view-desktop" onclick="setViewportMode('desktop')" class="px-3 py-1.5 rounded-lg bg-cyan-500 text-slate-950 font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="monitor" class="w-3.5 h-3.5"></i> Desktop
+          </button>
+          <button id="btn-view-mobile" onclick="setViewportMode('mobile')" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white flex items-center gap-1.5 transition">
+            <i data-lucide="smartphone" class="w-3.5 h-3.5"></i> Mobile App
+          </button>
+        </div>
+
+        <!-- CSV Export -->
+        <button onclick="exportLogsCSV()" class="px-3 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700/70 text-xs font-semibold flex items-center gap-1.5 transition" title="Export Logs to CSV">
+          <i data-lucide="download" class="w-4 h-4 text-emerald-400"></i>
+          <span class="hidden sm:inline">Export CSV</span>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- ================= TOAST NOTIFICATION BANNER ================= -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ================= MAIN VIEWPORT WRAPPER ================= -->
+  <main id="viewport-wrapper" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex justify-center">
+    
+    <!-- APP CONTAINER (Adapts seamlessly between Full Width and Phone Frame) -->
+    <div id="app-shell" class="w-full space-y-6 transition-all duration-300">
+
+      <!-- 1. KPI SUMMARY CARDS -->
+      <section id="kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        
+        <!-- KPI 1: Currently Inside -->
+        <div class="bg-[#111827] border border-emerald-500/30 rounded-2xl p-4 sm:p-5 emerald-glow relative overflow-hidden">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Currently Inside</span>
+            <span class="relative flex h-2.5 w-2.5">
+              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+            </span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpi-inside" class="text-3xl sm:text-4xl font-extrabold font-mono text-white">0</span>
+            <span class="text-xs text-emerald-400/80 font-medium">Active</span>
+          </div>
+        </div>
+
+        <!-- KPI 2: Total Registered -->
+        <div class="bg-[#111827] border border-slate-800 rounded-2xl p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Registered Cards</span>
+            <i data-lucide="credit-card" class="w-4 h-4 text-cyan-400"></i>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpi-registered" class="text-3xl sm:text-4xl font-extrabold font-mono text-white">0</span>
+            <span class="text-xs text-slate-400 font-medium">Users</span>
+          </div>
+        </div>
+
+        <!-- KPI 3: Checked Out -->
+        <div class="bg-[#111827] border border-slate-800 rounded-2xl p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Checked Out</span>
+            <i data-lucide="log-out" class="w-4 h-4 text-rose-400"></i>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpi-outside" class="text-3xl sm:text-4xl font-extrabold font-mono text-white">0</span>
+            <span class="text-xs text-slate-400 font-medium">Outside</span>
+          </div>
+        </div>
+
+        <!-- KPI 4: Total Scan Logs -->
+        <div class="bg-[#111827] border border-slate-800 rounded-2xl p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Logs</span>
+            <i data-lucide="activity" class="w-4 h-4 text-indigo-400"></i>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpi-logs" class="text-3xl sm:text-4xl font-extrabold font-mono text-white">0</span>
+            <span class="text-xs text-slate-400 font-medium">Events</span>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- 2. DEDICATED "CURRENTLY INSIDE" LIVE PANEL -->
+      <section class="bg-[#111827] border border-emerald-500/25 rounded-2xl p-5 shadow-xl">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-800">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+              <i data-lucide="users" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-base sm:text-lg font-bold text-white">Currently Inside</h2>
+                <span id="inside-badge-count" class="px-2 py-0.5 text-xs font-mono font-bold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">0</span>
+              </div>
+              <p class="text-xs text-slate-400">Personnel with <code class="text-emerald-400 font-mono">statue: true</code> in real time</p>
+            </div>
+          </div>
+
+          <!-- Quick Search inside Currently Inside Panel -->
+          <div class="relative w-full sm:w-64">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="search-inside" type="text" oninput="renderInsidePanel()" placeholder="Filter inside personnel..."
+              class="w-full pl-9 pr-3 py-2 rounded-xl bg-[#0B1120] border border-slate-700/80 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition">
+          </div>
+        </div>
+
+        <!-- Live Grid of People Currently Inside -->
+        <div id="inside-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-4">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+
+      <!-- 3. MAIN SPLIT: LIVE ACCESS LOGS & REGISTERED DIRECTORY -->
+      <div id="main-split-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- LEFT COLUMN (5 Cols): LIVE IN/OUT ACCESS LOGS FEED -->
+        <section class="lg:col-span-5 bg-[#111827] border border-slate-800 rounded-2xl p-5 flex flex-col">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <div class="flex items-center gap-2">
+              <i data-lucide="history" class="w-5 h-5 text-cyan-400"></i>
+              <h2 class="text-base font-bold text-white">Live Scan Logs</h2>
+            </div>
+
+            <!-- Action Filter Pills -->
+            <div class="flex items-center bg-[#0B1120] p-1 rounded-xl border border-slate-800 text-xs font-semibold">
+              <button onclick="setLogFilter('ALL')" id="log-filter-ALL" class="px-2.5 py-1 rounded-lg bg-slate-700 text-white transition">All</button>
+              <button onclick="setLogFilter('IN')" id="log-filter-IN" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-emerald-400 transition">IN</button>
+              <button onclick="setLogFilter('OUT')" id="log-filter-OUT" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-rose-400 transition">OUT</button>
+            </div>
+          </div>
+
+          <!-- Search Logs -->
+          <div class="relative mb-3">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="search-logs" type="text" oninput="renderLogsFeed()" placeholder="Search logs by Name or UID..."
+              class="w-full pl-9 pr-3 py-2 rounded-xl bg-[#0B1120] border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition">
+          </div>
+
+          <!-- Scrollable Logs Stream -->
+          <div id="logs-feed-list" class="space-y-2.5 max-h-[520px] overflow-y-auto pr-1 flex-1">
+            <!-- Populated dynamically -->
+          </div>
+        </section>
+
+        <!-- RIGHT COLUMN (7 Cols): REGISTERED USERS DIRECTORY -->
+        <section class="lg:col-span-7 bg-[#111827] border border-slate-800 rounded-2xl p-5 flex flex-col">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div class="flex items-center gap-2">
+              <i data-lucide="database" class="w-5 h-5 text-cyan-400"></i>
+              <div>
+                <h2 class="text-base font-bold text-white">Registered Directory</h2>
+                <p class="text-[11px] text-slate-400">Root RFID cards & live attendance status</p>
+              </div>
+            </div>
+
+            <!-- Status Filter Pills -->
+            <div class="flex items-center bg-[#0B1120] p-1 rounded-xl border border-slate-800 text-xs font-semibold self-start sm:self-auto">
+              <button onclick="setDirFilter('ALL')" id="dir-filter-ALL" class="px-2.5 py-1 rounded-lg bg-slate-700 text-white transition">All</button>
+              <button onclick="setDirFilter('INSIDE')" id="dir-filter-INSIDE" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-emerald-400 transition">Inside</button>
+              <button onclick="setDirFilter('OUTSIDE')" id="dir-filter-OUTSIDE" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-rose-400 transition">Outside</button>
+            </div>
+          </div>
+
+          <!-- Search Directory -->
+          <div class="relative mb-3">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="search-directory" type="text" oninput="renderDirectory()" placeholder="Search by Name, Student/Staff ID, or Card UID..."
+              class="w-full pl-9 pr-3 py-2 rounded-xl bg-[#0B1120] border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition">
+          </div>
+
+          <!-- Responsive Table Container -->
+          <div class="overflow-x-auto max-h-[520px] overflow-y-auto rounded-xl border border-slate-800/80">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-[#0B1120] sticky top-0 z-10 text-[11px] font-semibold uppercase tracking-wider text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4">Name</th>
+                  <th class="py-3 px-4">ID</th>
+                  <th class="py-3 px-4">Card UID</th>
+                  <th class="py-3 px-4 text-right">Manual Override</th>
+                </tr>
+              </thead>
+              <tbody id="directory-table-body" class="divide-y divide-slate-800/60 text-xs">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+      </div>
+
+    </div>
+  </main>
+
+  <!-- ================= JAVASCRIPT LOGIC ================= -->
+  <script>
+    // Firebase Configuration
+    const FIREBASE_BASE_URL = "https://rfid-891ca-default-rtdb.firebaseio.com";
+    const FIREBASE_AUTH = "ZcULS2aqwGYzI7HNHGP2lA4lk2fQIkyckg9jwXbA";
+    const POLL_INTERVAL_MS = 2500;
+
+    // Application State
+    const appState = {
+      users: [],          // Array of registered user objects
+      logs: [],           // Array of log objects sorted newest-first
+      logFilter: 'ALL',   // 'ALL' | 'IN' | 'OUT'
+      dirFilter: 'ALL',   // 'ALL' | 'INSIDE' | 'OUTSIDE'
+      soundEnabled: true,
+      latestLogKey: null,
+      isFirstLoad: true,
+      isMobilePreview: false
+    };
+
+    // Web Audio API Subtle Chime
+    let audioCtx = null;
+    function playScanChime(action) {
+      if (!appState.soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        // Higher pleasant tone for IN, lower tone for OUT
+        osc.frequency.setValueAtTime(action === 'IN' ? 880 : 523.25, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.25);
+      } catch (e) {
+        // Ignore if browser blocks audio before user interaction
+      }
+    }
+
+    function toggleSound() {
+      appState.soundEnabled = !appState.soundEnabled;
+      const icon = document.getElementById('icon-sound');
+      const btn = document.getElementById('btn-sound');
+      if (appState.soundEnabled) {
+        icon.setAttribute('data-lucide', 'volume-2');
+        btn.classList.add('text-cyan-400');
+        btn.classList.remove('text-slate-500');
+        playScanChime('IN');
+      } else {
+        icon.setAttribute('data-lucide', 'volume-x');
+        btn.classList.remove('text-cyan-400');
+        btn.classList.add('text-slate-500');
+      }
+      lucide.createIcons();
+    }
+
+    // Toast Feedback Helper
+    function showToast(title, subtitle, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const accentClass = type === 'IN'
+        ? 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200'
+        : type === 'OUT'
+        ? 'border-rose-500/40 bg-rose-950/90 text-rose-200'
+        : 'border-cyan-500/40 bg-slate-900/95 text-slate-200';
+
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-2xl backdrop-blur-md text-xs transition-all duration-300 transform translate-y-0 ${accentClass}`;
+      toast.innerHTML = `
+        <div class="font-bold">${escapeHTML(title)}</div>
+        <div class="text-[11px] opacity-80 mt-0.5">${escapeHTML(subtitle)}</div>
+      `;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    // HTML Sanitizer
+    function escapeHTML(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Fetch Entire Root Snapshot from Firebase RTDB
+    async function syncFirebaseData() {
+      const url = `${FIREBASE_BASE_URL}/.json?auth=${FIREBASE_AUTH}`;
+      const badge = document.getElementById('connection-badge');
+
+      try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const rootData = await response.json();
+
+        // Update Connection Badge to LIVE
+        badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0";
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Live`;
+        document.getElementById('last-sync-time').textContent = new Date().toLocaleTimeString();
+
+        if (!rootData || typeof rootData !== 'object') return;
+
+        const parsedUsers = [];
+        let rawLogsObj = null;
+
+        // Separate root keys: `logs`/`Logs` vs Registered Users
+        Object.keys(rootData).forEach((key) => {
+          if (key.toLowerCase() === 'logs') {
+            rawLogsObj = rootData[key];
+          } else {
+            const entry = rootData[key];
+            if (entry && typeof entry === 'object') {
+              parsedUsers.push({
+                firebaseKey: key,
+                cardUid: String(entry['Card UID'] ?? key),
+                id: entry['ID'] !== undefined ? String(entry['ID']) : 'N/A',
+                name: String(entry['Name'] ?? 'Unknown User'),
+                statue: Boolean(entry['statue'])
+              });
+            }
+          }
+        });
+
+        // Sort users alphabetically by Name
+        parsedUsers.sort((a, b) => a.name.localeCompare(b.name));
+        appState.users = parsedUsers;
+
+        // Parse Logs (Newest First)
+        const parsedLogs = [];
+        if (rawLogsObj && typeof rawLogsObj === 'object') {
+          Object.keys(rawLogsObj).forEach((logKey) => {
+            const log = rawLogsObj[logKey];
+            if (log && typeof log === 'object') {
+              parsedLogs.push({
+                key: logKey,
+                action: String(log.action || 'UNKNOWN').toUpperCase(),
+                name: String(log.name || 'Unknown'),
+                time: String(log.time || ''),
+                uid: String(log.uid || '')
+              });
+            }
+          });
+        }
+
+        // Firebase push keys are chronologically ordered; reverse for newest-first
+        parsedLogs.reverse();
+        appState.logs = parsedLogs;
+
+        // Detect New Scan Event for Audio Chime + Toast
+        if (parsedLogs.length > 0) {
+          const newestKey = parsedLogs[0].key;
+          if (!appState.isFirstLoad && appState.latestLogKey && appState.latestLogKey !== newestKey) {
+            const newest = parsedLogs[0];
+            playScanChime(newest.action);
+            showToast(
+              `Scan ${newest.action}: ${newest.name}`,
+              `UID: ${newest.uid} • ${newest.time}`,
+              newest.action
+            );
+          }
+          appState.latestLogKey = newestKey;
+        }
+        appState.isFirstLoad = false;
+
+        // Update All Dashboard Views
+        updateKPIs();
+        renderInsidePanel();
+        renderLogsFeed();
+        renderDirectory();
+
+      } catch (error) {
+        console.error("Firebase Sync Error:", error);
+        badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20 shrink-0";
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> Offline`;
+      }
+    }
+
+    // Update KPI Cards
+    function updateKPIs() {
+      const totalRegistered = appState.users.length;
+      const insideCount = appState.users.filter(u => u.statue === true).length;
+      const outsideCount = totalRegistered - insideCount;
+      const totalLogs = appState.logs.length;
+
+      document.getElementById('kpi-inside').textContent = insideCount;
+      document.getElementById('inside-badge-count').textContent = insideCount;
+      document.getElementById('kpi-registered').textContent = totalRegistered;
+      document.getElementById('kpi-outside').textContent = outsideCount;
+      document.getElementById('kpi-logs').textContent = totalLogs;
+    }
+
+    // Render Featured "Currently Inside" Live Panel
+    function renderInsidePanel() {
+      const grid = document.getElementById('inside-cards-grid');
+      const query = document.getElementById('search-inside').value.trim().toLowerCase();
+
+      const insideUsers = appState.users.filter(u => {
+        if (!u.statue) return false;
+        if (!query) return true;
+        return (
+          u.name.toLowerCase().includes(query) ||
+          u.id.toLowerCase().includes(query) ||
+          u.cardUid.toLowerCase().includes(query)
+        );
+      });
+
+      if (insideUsers.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full py-8 px-4 rounded-xl bg-[#0B1120]/70 border border-dashed border-slate-800 text-center">
+            <i data-lucide="user-x" class="w-8 h-8 text-slate-600 mx-auto mb-2"></i>
+            <p class="text-sm font-medium text-slate-400">
+              ${query ? 'No matching personnel currently inside.' : 'No one is currently checked in.'}
+            </p>
+            <p class="text-xs text-slate-500 mt-0.5">Users will appear here automatically upon scanning IN.</p>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
+
+      grid.innerHTML = insideUsers.map(user => `
+        <div class="group bg-[#1E293B]/60 hover:bg-[#1E293B] border border-emerald-500/25 rounded-xl p-3.5 flex items-center justify-between gap-3 transition">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-bold text-sm flex items-center justify-center shrink-0">
+              ${escapeHTML(getInitials(user.name))}
+            </div>
+            <div class="min-w-0">
+              <div class="font-semibold text-sm text-white truncate">${escapeHTML(user.name)}</div>
+              <div class="flex items-center gap-2 mt-0.5 text-[11px] font-mono text-slate-400">
+                <span>ID: <strong class="text-slate-200">${escapeHTML(user.id)}</strong></span>
+                <span>•</span>
+                <span class="text-cyan-400">${escapeHTML(user.cardUid)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-col items-end gap-1.5 shrink-0">
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+              INSIDE
+            </span>
+            <button onclick="toggleUserStatue('${escapeHTML(user.firebaseKey)}', true, '${escapeHTML(user.name)}')"
+              class="text-[10px] text-slate-400 hover:text-rose-400 underline transition" title="Manually check out user">
+              Check Out
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    // Render Live IN/OUT Access Logs Feed
+    function setLogFilter(filter) {
+      appState.logFilter = filter;
+      ['ALL', 'IN', 'OUT'].forEach(f => {
+        const btn = document.getElementById(`log-filter-${f}`);
+        if (f === filter) {
+          btn.className = "px-2.5 py-1 rounded-lg bg-slate-700 text-white transition";
+        } else {
+          btn.className = "px-2.5 py-1 rounded-lg text-slate-400 hover:text-slate-200 transition";
+        }
+      });
+      renderLogsFeed();
+    }
+
+    function renderLogsFeed() {
+      const list = document.getElementById('logs-feed-list');
+      const query = document.getElementById('search-logs').value.trim().toLowerCase();
+
+      const filtered = appState.logs.filter(log => {
+        if (appState.logFilter !== 'ALL' && log.action !== appState.logFilter) return false;
+        if (!query) return true;
+        return (
+          log.name.toLowerCase().includes(query) ||
+          log.uid.toLowerCase().includes(query) ||
+          log.time.toLowerCase().includes(query)
+        );
+      });
+
+      if (filtered.length === 0) {
+        list.innerHTML = `
+          <div class="py-10 text-center text-xs text-slate-500">
+            No access logs match your filter.
+          </div>
+        `;
+        return;
+      }
+
+      list.innerHTML = filtered.map(log => {
+        const isIn = log.action === 'IN';
+        const badgeStyle = isIn
+          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+          : 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+        const iconName = isIn ? 'arrow-down-left' : 'arrow-up-right';
+
+        return `
+          <div class="p-3 rounded-xl bg-[#0B1120]/90 border border-slate-800/90 hover:border-slate-700 flex items-center justify-between gap-3 transition">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${badgeStyle}">
+                <i data-lucide="${iconName}" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="font-semibold text-xs sm:text-sm text-white truncate">${escapeHTML(log.name)}</span>
+                </div>
+                <div class="flex items-center gap-2 text-[11px] font-mono text-slate-400 mt-0.5">
+                  <span class="text-cyan-400">${escapeHTML(log.uid)}</span>
+                  <span>•</span>
+                  <span>${escapeHTML(log.time)}</span>
+                </div>
+              </div>
+            </div>
+
+            <span class="px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold shrink-0 ${badgeStyle}">
+              ${escapeHTML(log.action)}
+            </span>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    // Render Complete Registered Directory
+    function setDirFilter(filter) {
+      appState.dirFilter = filter;
+      ['ALL', 'INSIDE', 'OUTSIDE'].forEach(f => {
+        const btn = document.getElementById(`dir-filter-${f}`);
+        if (f === filter) {
+          btn.className = "px-2.5 py-1 rounded-lg bg-slate-700 text-white transition";
+        } else {
+          btn.className = "px-2.5 py-1 rounded-lg text-slate-400 hover:text-slate-200 transition";
+        }
+      });
+      renderDirectory();
+    }
+
+    function renderDirectory() {
+      const tbody = document.getElementById('directory-table-body');
+      const query = document.getElementById('search-directory').value.trim().toLowerCase();
+
+      const filtered = appState.users.filter(u => {
+        if (appState.dirFilter === 'INSIDE' && !u.statue) return false;
+        if (appState.dirFilter === 'OUTSIDE' && u.statue) return false;
+        if (!query) return true;
+        return (
+          u.name.toLowerCase().includes(query) ||
+          u.id.toLowerCase().includes(query) ||
+          u.cardUid.toLowerCase().includes(query)
+        );
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="5" class="py-8 text-center text-slate-500">
+              No registered users match your filter.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(user => {
+        const isInside = user.statue === true;
+        const statusBadge = isInside
+          ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+               <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> INSIDE
+             </span>`
+          : `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400 border border-slate-700">
+               <span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span> OUTSIDE
+             </span>`;
+
+        const btnLabel = isInside ? 'Set OUT' : 'Set IN';
+        const btnStyle = isInside
+          ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border-rose-500/30'
+          : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border-emerald-500/30';
+
+        return `
+          <tr class="hover:bg-slate-800/40 transition">
+            <td class="py-3 px-4 whitespace-nowrap">${statusBadge}</td>
+            <td class="py-3 px-4 font-semibold text-white whitespace-nowrap">${escapeHTML(user.name)}</td>
+            <td class="py-3 px-4 font-mono text-slate-300 whitespace-nowrap">${escapeHTML(user.id)}</td>
+            <td class="py-3 px-4 font-mono text-cyan-400 whitespace-nowrap">${escapeHTML(user.cardUid)}</td>
+            <td class="py-3 px-4 text-right whitespace-nowrap">
+              <button onclick="toggleUserStatue('${escapeHTML(user.firebaseKey)}', ${isInside}, '${escapeHTML(user.name)}')"
+                class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${btnStyle}">
+                ${btnLabel}
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // Manual Status Override via Firebase REST PATCH
+    async function toggleUserStatue(firebaseKey, currentStatue, userName) {
+      const nextStatue = !currentStatue;
+      const patchUrl = `${FIREBASE_BASE_URL}/${encodeURIComponent(firebaseKey)}.json?auth=${FIREBASE_AUTH}`;
+
+      try {
+        const res = await fetch(patchUrl, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ statue: nextStatue })
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        showToast(
+          `Updated ${userName}`,
+          `Status manually set to ${nextStatue ? 'INSIDE (true)' : 'OUTSIDE (false)'}`,
+          nextStatue ? 'IN' : 'OUT'
+        );
+
+        // Immediately refresh UI
+        await syncFirebaseData();
+      } catch (err) {
+        console.error('Failed to update status:', err);
+        showToast('Update Failed', 'Could not write to Firebase database.', 'OUT');
+      }
+    }
+
+    // Export Logs to CSV File
+    function exportLogsCSV() {
+      if (appState.logs.length === 0) {
+        showToast('Nothing to Export', 'No scan logs available yet.');
+        return;
+      }
+
+      const headers = ['Action', 'Name', 'Card UID', 'Timestamp'];
+      const rows = appState.logs.map(l => [
+        `"${l.action.replace(/"/g, '""')}"`,
+        `"${l.name.replace(/"/g, '""')}"`,
+        `"${l.uid.replace(/"/g, '""')}"`,
+        `"${l.time.replace(/"/g, '""')}"`
+      ].join(','));
+
+      const csvContent = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `rfid_attendance_logs_${new Date().toISOString().slice(0,10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      showToast('CSV Exported', `Downloaded ${appState.logs.length} attendance records.`);
+    }
+
+    // Desktop / Mobile Preview Frame Switcher
+    function setViewportMode(mode) {
+      const shell = document.getElementById('app-shell');
+      const kpiGrid = document.getElementById('kpi-grid');
+      const insideGrid = document.getElementById('inside-cards-grid');
+      const splitGrid = document.getElementById('main-split-grid');
+      const btnDesk = document.getElementById('btn-view-desktop');
+      const btnMob = document.getElementById('btn-view-mobile');
+
+      if (mode === 'mobile') {
+        appState.isMobilePreview = true;
+        shell.classList.remove('w-full');
+        shell.classList.add('phone-frame', 'p-4');
+
+        // Force single-column mobile layout inside preview frame
+        kpiGrid.className = 'grid grid-cols-2 gap-3';
+        insideGrid.className = 'grid grid-cols-1 gap-3 mt-4';
+        splitGrid.className = 'grid grid-cols-1 gap-6';
+
+        btnMob.className = 'px-3 py-1.5 rounded-lg bg-cyan-500 text-slate-950 font-semibold flex items-center gap-1.5 transition';
+        btnDesk.className = 'px-3 py-1.5 rounded-lg text-slate-300 hover:text-white flex items-center gap-1.5 transition';
+      } else {
+        appState.isMobilePreview = false;
+        shell.classList.add('w-full');
+        shell.classList.remove('phone-frame', 'p-4');
+
+        kpiGrid.className = 'grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4';
+        insideGrid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-4';
+        splitGrid.className = 'grid grid-cols-1 lg:grid-cols-12 gap-6';
+
+        btnDesk.className = 'px-3 py-1.5 rounded-lg bg-cyan-500 text-slate-950 font-semibold flex items-center gap-1.5 transition';
+        btnMob.className = 'px-3 py-1.5 rounded-lg text-slate-300 hover:text-white flex items-center gap-1.5 transition';
+      }
+    }
+
+    // Helper: Get User Initials
+    function getInitials(name) {
+      return name
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map(part => part[0].toUpperCase())
+        .join('') || '?';
+    }
+
+    // Initialize App on Window Load
+    window.onload = function () {
+      lucide.createIcons();
+      syncFirebaseData();
+      setInterval(syncFirebaseData, POLL_INTERVAL_MS);
+    };
+  </script>
+</body>
+</html>
